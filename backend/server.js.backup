@@ -1,0 +1,93 @@
+const express = require('express');
+const mongoose = require('mongoose');
+const cors = require('cors');
+require('dotenv').config();
+
+const bookRoutes = require('./routes/bookRoutes');
+
+const app = express();
+
+// Middleware
+app.use(cors({
+  origin: ['http://localhost:3000', 'http://localhost:3001'],
+  credentials: true
+}));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Routes
+app.use('/api/books', bookRoutes);
+
+// Health check route
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Book Inventory API is running',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Error handling middleware
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({
+    success: false,
+    message: 'Something went wrong!',
+    error: process.env.NODE_ENV === 'development' ? err.message : 'Internal server error'
+  });
+});
+
+// 404 handler
+app.use('*', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'Route not found'
+  });
+});
+
+// MongoDB connection
+const connectDB = async () => {
+  try {
+    const mongoURI = process.env.MONGODB_URI || 'mongodb://localhost:27017/book_inventory';
+    await mongoose.connect(mongoURI, {
+      useNewUrlParser: true,
+      useUnifiedTopology: true,
+    });
+    console.log('✅ MongoDB connected successfully');
+    return true;
+  } catch (error) {
+    console.error('❌ MongoDB connection error:', error.message);
+    console.log('🔧 MongoDB is not running or not installed.');
+    console.log('📥 Download MongoDB: https://www.mongodb.com/try/download/community');
+    console.log('🚀 Or start MongoDB service: net start MongoDB');
+    console.log('⚠️  Server will continue without database - API calls will fail');
+    return false;
+  }
+};
+
+// Start server
+const PORT = process.env.PORT || 5000;
+
+const startServer = async () => {
+  const dbConnected = await connectDB();
+  
+  app.listen(PORT, () => {
+    console.log(`🚀 Server running on port ${PORT}`);
+    console.log(`📍 API Endpoints:`);
+    console.log(`   - Health: http://localhost:${PORT}/api/health`);
+    console.log(`   - Books: http://localhost:${PORT}/api/books`);
+    console.log(`   - Stats: http://localhost:${PORT}/api/books/stats/summary`);
+    
+    if (!dbConnected) {
+      console.log('\n⚠️  WARNING: MongoDB not connected!');
+      console.log('📋 To fix this:');
+      console.log('   1. Install MongoDB: https://www.mongodb.com/try/download/community');
+      console.log('   2. Start MongoDB: net start MongoDB');
+      console.log('   3. Restart this server: npm run dev');
+    }
+  });
+};
+
+startServer();
+
+module.exports = app;
